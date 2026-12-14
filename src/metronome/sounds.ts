@@ -1,0 +1,124 @@
+import type { ClickLevel } from './pattern';
+
+export interface SoundDef {
+  id: string;
+  name: string;
+  render: (ctx: BaseAudioContext, level: ClickLevel) => void;
+}
+
+const LEVEL_GAIN: Record<ClickLevel, number> = { accent: 1, normal: 0.72, sub: 0.38 };
+
+function env(ctx: BaseAudioContext, peak: number, attack: number, decay: number, t = 0): GainNode {
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+  return g;
+}
+
+function noiseBuffer(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+  const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * seconds), ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  return buf;
+}
+
+function tone(ctx: BaseAudioContext, type: OscillatorType, freq: number, peak: number, decay: number, out: AudioNode, endFreq?: number) {
+  const o = ctx.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, 0);
+  if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, decay);
+  const g = env(ctx, peak, 0.002, decay);
+  o.connect(g).connect(out);
+  o.start(0);
+  o.stop(decay + 0.05);
+}
+
+function noise(ctx: BaseAudioContext, filter: BiquadFilterType, freq: number, q: number, peak: number, decay: number, out: AudioNode) {
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer(ctx, decay + 0.05);
+  const f = ctx.createBiquadFilter();
+  f.type = filter;
+  f.frequency.value = freq;
+  f.Q.value = q;
+  const g = env(ctx, peak, 0.001, decay);
+  src.connect(f).connect(g).connect(out);
+  src.start(0);
+}
+
+/** Gentle low-passed output so nothing is piercing. */
+function soften(ctx: BaseAudioContext, cutoff = 5000): AudioNode {
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = cutoff;
+  lp.Q.value = 0.5;
+  lp.connect(ctx.destination);
+  return lp;
+}
+
+export const SOUNDS: SoundDef[] = [
+  {
+    id: 'soft',
+    name: 'Soft',
+    render(ctx, level) {
+      const out = soften(ctx, 3500);
+      const f = level === 'accent' ? 1046.5 : 784;
+      const k = LEVEL_GAIN[level];
+      tone(ctx, 'sine', f, 0.55 * k, 0.09, out);
+      tone(ctx, 'sine', f * 2, 0.08 * k, 0.04, out);
+    },
+  },
+  {
+    id: 'wood',
+    name: 'Wood',
+    render(ctx, level) {
+      const out = soften(ctx, 4500);
+      const k = LEVEL_GAIN[level];
+      const f = level === 'accent' ? 1250 : 900;
+      tone(ctx, 'sine', f, 0.6 * k, 0.05, out, f * 0.92);
+      tone(ctx, 'triangle', f * 1.5, 0.12 * k, 0.025, out);
+      noise(ctx, 'bandpass', f * 1.6, 6, 0.25 * k, 0.012, out);
+    },
+  },
+  {
+    id: 'tick',
+    name: 'Tick',
+    render(ctx, level) {
+      const out = soften(ctx, 6000);
+      const k = LEVEL_GAIN[level];
+      noise(ctx, 'bandpass', level === 'accent' ? 3200 : 2400, 3, 1.6 * k, 0.018, out);
+      tone(ctx, 'sine', level === 'accent' ? 1800 : 1400, 0.35 * k, 0.02, out);
+    },
+  },
+  {
+    id: 'drum',
+    name: 'Drums',
+    render(ctx, level) {
+      const out = soften(ctx, 9000);
+      if (level === 'accent') {
+        tone(ctx, 'sine', 130, 0.75, 0.28, out, 45);
+        noise(ctx, 'highpass', 7000, 0.7, 0.08, 0.03, out);
+      } else if (level === 'normal') {
+        tone(ctx, 'triangle', 190, 0.35, 0.09, out, 150);
+        noise(ctx, 'bandpass', 1800, 0.9, 0.45, 0.13, out);
+      } else {
+        noise(ctx, 'highpass', 8000, 0.7, 0.18, 0.035, out);
+      }
+    },
+  },
+];
+
+export async function renderSounds(sampleRate: number): Promise<Map<string, Record<ClickLevel, AudioBuffer>>> {
+  const levels: ClickLevel[] = ['accent', 'normal', 'sub'];
+  const out = new Map<string, Record<ClickLevel, AudioBuffer>>();
+  for (const s of SOUNDS) {
+    const rec = {} as Record<ClickLevel, AudioBuffer>;
+    for (const level of levels) {
+      const off = new OfflineAudioContext(1, Math.ceil(sampleRate * 0.4), sampleRate);
+      s.render(off, level);
+      rec[level] = await off.startRendering();
+    }
+    out.set(s.id, rec);
+  }
+  return out;
+}

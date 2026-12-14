@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#1b1c1f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="TuneKit" />
+    <meta name="description" content="Guitar & chromatic tuner plus a practice metronome." />
+    <link rel="icon" href="favicon.ico" sizes="48x48" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="apple-touch-icon-180x180.png" />
+    <title>TuneKit</title>
+  </head>
+  <body>
+    <div id="app">
+      <main>
+        <!-- ───────────── Tuner ───────────── -->
+        <section id="tuner" class="screen active" aria-label="Tuner">
+          <header class="top">
+            <div>
+              <h1 class="brand">tune<span>kit</span></h1>
+              <button class="instrument-btn" id="instrument-btn">
+                <span id="inst-name">6-String Guitar</span>
+                <svg viewBox="0 0 24 24" width="20" height="20"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </button>
+              <div class="tuning-name" id="tuning-name">Standard</div>
+            </div>
+            <label class="switch" id="auto-wrap">
+              <span>AUTO</span>
+              <input type="checkbox" id="auto" role="switch" checked />
+              <i></i>
+            </label>
+          </header>
+
+          <div class="display">
+            <div class="meter" id="meter">
+              <canvas id="trail"></canvas>
+              <div class="center-line"></div>
+              <span class="accidental flat">♭</span>
+              <span class="accidental sharp">♯</span>
+              <div class="bubble" id="bubble">
+                <span class="bubble-note" id="bubble-note"></span>
+              </div>
+              <div class="cents" id="cents"></div>
+            </div>
+
+            <button class="hint" id="hint">Tap to start tuning</button>
+          </div>
+
+          <div class="stage">
+            <div class="headstock" id="headstock"></div>
+            <div class="chromatic" id="chromatic" hidden>
+              <div class="big-note"><span id="big-note">–</span><sub id="big-octave"></sub></div>
+              <div class="big-hz" id="big-hz">Play any note</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ───────────── Metronome ───────────── -->
+        <section id="metronome" class="screen" aria-label="Metronome">
+          <header class="top">
+            <div>
+              <h1 class="brand">tune<span>kit</span></h1>
+              <div class="tuning-name" id="tempo-name">Allegro</div>
+            </div>
+            <div class="sig-badge" id="sig-badge">4/4</div>
+          </header>
+
+          <div class="beats" id="beats" aria-label="Beats — tap to accent or mute"></div>
+
+          <div class="dial" id="dial">
+            <svg viewBox="0 0 200 200" aria-hidden="true">
+              <circle class="dial-track" cx="100" cy="100" r="86" />
+              <circle class="dial-arc" id="dial-arc" cx="100" cy="100" r="86" />
+              <g id="dial-ticks"></g>
+              <circle class="dial-knob" id="dial-knob" cx="100" cy="14" r="7" />
+            </svg>
+            <div class="dial-center">
+              <div class="bpm" id="bpm">120</div>
+              <div class="bpm-label">BPM</div>
+            </div>
+            <div class="pulse" id="pulse"></div>
+          </div>
+
+          <div class="transport">
+            <button class="round" id="bpm-down" aria-label="Slower">−</button>
+            <button class="play" id="play" aria-label="Start">
+              <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor" /></svg>
+              <svg class="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /></svg>
+            </button>
+            <button class="round" id="bpm-up" aria-label="Faster">+</button>
+          </div>
+          <button class="tap" id="tap">TAP TEMPO</button>
+
+          <div class="cards">
+            <div class="card">
+              <div class="card-title">Time signature</div>
+              <div class="row">
+                <div class="stepper">
+                  <button id="beats-down" aria-label="Fewer beats">−</button>
+                  <output id="beats-val">4</output>
+                  <button id="beats-up" aria-label="More beats">+</button>
+                </div>
+                <div class="slash">/</div>
+                <div class="chips" id="note-values"></div>
+              </div>
+              <div class="row" id="grouping-row">
+                <span class="label">Grouping</span>
+                <div class="chips scroll" id="groupings"></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Subdivision</div>
+              <div class="chips" id="subdivisions"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Practice <span class="muted">— tap beats above to accent / mute</span></div>
+              <div class="chips" id="presets"></div>
+              <div class="row gap-row">
+                <label class="switch small">
+                  <input type="checkbox" id="gap-on" role="switch" />
+                  <i></i>
+                  <span>Mute bars</span>
+                </label>
+                <div class="gap-steppers" id="gap-steppers">
+                  <div class="stepper small"><button data-gap="play" data-d="-1">−</button><output id="gap-play">2</output><button data-gap="play" data-d="1">+</button></div>
+                  <span class="label">on</span>
+                  <div class="stepper small"><button data-gap="mute" data-d="-1">−</button><output id="gap-mute">2</output><button data-gap="mute" data-d="1">+</button></div>
+                  <span class="label">off</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Sound</div>
+              <div class="chips" id="sounds"></div>
+              <div class="row volume">
+                <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" /></svg>
+                <input type="range" id="volume" min="0" max="1" step="0.01" aria-label="Volume" />
+                <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" fill="currentColor" /></svg>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <nav class="tabbar">
+        <button class="tab active" data-screen="tuner">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="9.5" r="6" fill="none" stroke="currentColor" stroke-width="2" /><path d="M9.6 15.2L12 19l2.4-3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /><path d="M12 19v3" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+          <span>Tuner</span>
+        </button>
+        <button class="tab" data-screen="metronome">
+          <svg viewBox="0 0 24 24"><path d="M9 3h6l4.5 18h-15L9 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /><path d="M12 16L17 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" /><path d="M6.5 15h11" stroke="currentColor" stroke-width="2" /></svg>
+          <span>Metronome</span>
+        </button>
+      </nav>
+
+      <dialog class="sheet" id="sheet">
+        <div class="sheet-handle"></div>
+        <div class="sheet-head">
+          <h2>Instrument</h2>
+          <button class="sheet-close" id="sheet-close" aria-label="Close">Done</button>
+        </div>
+        <div class="chips scroll" id="instruments"></div>
+        <h3>Tuning</h3>
+        <div class="tunings" id="tunings"></div>
+        <h3>Calibration</h3>
+        <div class="row calib">
+          <span class="label">A4 =</span>
+          <div class="stepper">
+            <button id="a4-down" aria-label="Lower">−</button>
+            <output id="a4-val">440 Hz</output>
+            <button id="a4-up" aria-label="Higher">+</button>
+          </div>
+        </div>
+      </dialog>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
