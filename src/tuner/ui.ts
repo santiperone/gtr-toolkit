@@ -143,7 +143,7 @@ export class TunerUI {
     this.idle();
   }
 
-  /** Screen became visible again. Inside a gesture this resumes seamlessly. */
+  /** Only call from a user gesture (e.g. a tab tap). */
   activate() {
     if (this.wanted && !this.stream) this.start();
   }
@@ -178,8 +178,8 @@ export class TunerUI {
     const layout = layoutHeadstock(n);
     const host = this.el.headstock;
     host.style.setProperty('--hs-ratio', `${HS_WIDTH} / ${layout.height}`);
-    // Height (in SVG units) that must stay visible: down to the last row of pegs.
-    host.style.setProperty('--hs-need', String(Math.max(...layout.pegs.map((p) => p.y)) + 40));
+    // Height (in SVG units) that must stay visible: the whole headstock plus a bit of neck.
+    host.style.setProperty('--hs-need', String(layout.nutY + 40));
     host.innerHTML = headstockSvg(n);
     for (const peg of layout.pegs) {
       const b = document.createElement('button');
@@ -377,7 +377,7 @@ export class TunerUI {
       this.el.chromatic.dataset.state = 'idle';
     }
     if (this.starting) return;
-    if (!this.stream) this.setHint('Tap to start tuning', 'cta');
+    if (!this.stream) this.setHint(this.wanted ? 'Tap to resume tuning' : 'Tap to start tuning', 'cta');
     else if (this.tuned.size && this.tuned.size === this.strings.length) this.setHint('All strings in tune!', 'good');
     else this.setHint(isChromatic(this.inst) ? 'Play any note to start tuning' : 'Play any string to start tuning');
   }

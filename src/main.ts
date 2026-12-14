@@ -25,10 +25,10 @@ function show(screen: Screen) {
 
 document.querySelectorAll<HTMLElement>('.tab').forEach((t) => t.addEventListener('click', () => show(t.dataset.screen as Screen)));
 
+// Release the mic in the background, but only reopen it from a tap: iOS re-prompts for
+// permission when getUserMedia runs without a user gesture.
 document.addEventListener('visibilitychange', () => {
-  if (current !== 'tuner') return;
-  if (document.hidden) tuner.deactivate();
-  else tuner.activate();
+  if (current === 'tuner' && document.hidden) tuner.deactivate();
 });
 
 registerSW({ immediate: true });
