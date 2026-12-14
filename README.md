@@ -28,10 +28,13 @@ npm run build    # outputs to dist/
 
 ## Run it on your phone
 
-Browsers only allow microphone access over **HTTPS**, so serve `dist/` from any static HTTPS host:
+Browsers only allow microphone access over **HTTPS**. The app is deployed on **Vercel**, which is connected to this repo:
 
-- **GitHub Pages**: push to `main`, then set *Settings → Pages → Source* to **GitHub Actions**. The included workflow builds and deploys the app.
-- Or drag the `dist/` folder onto Netlify Drop, or deploy it to Cloudflare Pages or Vercel.
+- Every push to `main` deploys to production.
+- Other branches get their own preview URLs.
+- The build runs the tests first (`vercel.json`), so a failing test blocks the deploy.
+
+To deploy by hand: `npx vercel --prod`.
 
 Then open the URL on your phone:
 - **iPhone (Safari)**: Share → *Add to Home Screen*.
