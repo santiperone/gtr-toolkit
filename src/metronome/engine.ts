@@ -40,7 +40,14 @@ export class MetronomeEngine {
     this.ctx = getAudioContext();
     if (!this.master) {
       this.master = this.ctx.createGain();
-      this.master.connect(this.ctx.destination);
+      // Brick-wall-ish limiter: fast overlapping clicks (16ths at high BPM) can't clip.
+      const limiter = this.ctx.createDynamicsCompressor();
+      limiter.threshold.value = -2;
+      limiter.knee.value = 0;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.001;
+      limiter.release.value = 0.05;
+      this.master.connect(limiter).connect(this.ctx.destination);
     }
     this.running = true;
     this.loading ??= renderSounds(this.ctx.sampleRate).then((b) => void (this.buffers = b));
@@ -70,7 +77,7 @@ export class MetronomeEngine {
   private schedule = () => {
     if (!this.running || !this.ctx || !this.buffers || !this.master) return;
     const s = this.settings();
-    this.master.gain.setTargetAtTime(s.volume * s.volume, this.ctx.currentTime, 0.02);
+    this.master.gain.setTargetAtTime(s.volume, this.ctx.currentTime, 0.02);
 
     // If we fell far behind (tab suspended), resync instead of machine-gunning clicks.
     if (this.nextTime < this.ctx.currentTime - 0.2) this.nextTime = this.ctx.currentTime + 0.05;

@@ -6,7 +6,9 @@ export interface SoundDef {
   render: (ctx: BaseAudioContext, level: ClickLevel) => void;
 }
 
-const LEVEL_GAIN: Record<ClickLevel, number> = { accent: 1, normal: 0.72, sub: 0.38 };
+const LEVEL_GAIN: Record<ClickLevel, number> = { accent: 1, normal: 0.8, sub: 0.45 };
+/** Every sound is scaled so its accent peaks here (~ -1 dBFS); the master limiter catches overlaps. */
+const TARGET_PEAK = 0.9;
 
 function env(ctx: BaseAudioContext, peak: number, attack: number, decay: number, t = 0): GainNode {
   const g = ctx.createGain();
@@ -86,8 +88,8 @@ export const SOUNDS: SoundDef[] = [
     render(ctx, level) {
       const out = soften(ctx, 6000);
       const k = LEVEL_GAIN[level];
-      noise(ctx, 'bandpass', level === 'accent' ? 3200 : 2400, 3, 1.6 * k, 0.018, out);
-      tone(ctx, 'sine', level === 'accent' ? 1800 : 1400, 0.35 * k, 0.02, out);
+      noise(ctx, 'bandpass', level === 'accent' ? 3200 : 2400, 3, 1.6 * k, 0.025, out);
+      tone(ctx, 'sine', level === 'accent' ? 1800 : 1400, 0.35 * k, 0.03, out);
     },
   },
   {
@@ -99,14 +101,20 @@ export const SOUNDS: SoundDef[] = [
         tone(ctx, 'sine', 130, 0.75, 0.28, out, 45);
         noise(ctx, 'highpass', 7000, 0.7, 0.08, 0.03, out);
       } else if (level === 'normal') {
-        tone(ctx, 'triangle', 190, 0.35, 0.09, out, 150);
-        noise(ctx, 'bandpass', 1800, 0.9, 0.45, 0.13, out);
+        tone(ctx, 'triangle', 190, 0.5, 0.09, out, 150);
+        noise(ctx, 'bandpass', 1800, 0.9, 0.75, 0.13, out);
       } else {
         noise(ctx, 'highpass', 8000, 0.7, 0.18, 0.035, out);
       }
     },
   },
 ];
+
+function peakOf(buf: AudioBuffer): number {
+  let p = 0;
+  for (const v of buf.getChannelData(0)) p = Math.max(p, Math.abs(v));
+  return p;
+}
 
 export async function renderSounds(sampleRate: number): Promise<Map<string, Record<ClickLevel, AudioBuffer>>> {
   const levels: ClickLevel[] = ['accent', 'normal', 'sub'];
@@ -117,6 +125,11 @@ export async function renderSounds(sampleRate: number): Promise<Map<string, Reco
       const off = new OfflineAudioContext(1, Math.ceil(sampleRate * 0.4), sampleRate);
       s.render(off, level);
       rec[level] = await off.startRendering();
+    }
+    const scale = TARGET_PEAK / Math.max(peakOf(rec.accent), peakOf(rec.normal), 1e-6);
+    for (const level of levels) {
+      const d = rec[level].getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] *= scale;
     }
     out.set(s.id, rec);
   }
