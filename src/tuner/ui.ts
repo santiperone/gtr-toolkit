@@ -3,10 +3,10 @@ import { load, save } from '../storage';
 import { holdWakeLock } from '../wakelock';
 import { BUTTON_X, headstockSvg, HS_WIDTH, layoutHeadstock } from './headstock';
 import { findInstrument, findTuning, INSTRUMENTS, isChromatic, tuningMidi, type Instrument, type Tuning } from './instruments';
-import { freqToMidi, midiToFreq, noteName, noteOctave, prettyLabel } from './notes';
-import { PitchDetector } from './pitch';
+import { midiToFreq, noteName, noteOctave, prettyLabel } from './notes';
+import { PitchAnalyzer } from './analyzer';
 import { playReference, stopReference } from './reference';
-import { pickString, PitchTracker } from './tracker';
+import { pickString } from './tracker';
 
 interface TunerPrefs {
   instrument: string;
@@ -31,8 +31,7 @@ export class TunerUI {
   private analyser: AnalyserNode | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private buf = new Float32Array(4096);
-  private detector = new PitchDetector();
-  private tracker = new PitchTracker();
+  private analyzer = new PitchAnalyzer(60, 1400);
   private raf = 0;
   private frame = 0;
   private wanted = false;
@@ -137,7 +136,7 @@ export class TunerUI {
     this.stream = null;
     this.source = null;
     this.analyser = null;
-    this.tracker.reset();
+    this.analyzer.reset();
     holdWakeLock('tuner', false);
     setAudioSession('playback');
     this.idle();
@@ -161,7 +160,7 @@ export class TunerUI {
     this.strings = tuningMidi(this.tuning);
     this.selected = null;
     this.tuned.clear();
-    this.tracker.reset();
+    this.analyzer.reset();
 
     this.el.instName.textContent = this.inst.name;
     const chromatic = isChromatic(this.inst);
@@ -285,12 +284,8 @@ export class TunerUI {
     if (this.frame++ % 2 === 0) {
       this.analyser.getFloatTimeDomainData(this.buf);
       const { minFreq, maxFreq } = this.range();
-      const sr = this.analyser.context.sampleRate;
-      const tauMax = Math.ceil(sr / minFreq);
-      const len = Math.min(this.buf.length, tauMax + Math.max(tauMax, 1536));
-      const r = this.detector.detect(this.buf.subarray(this.buf.length - len), sr, { minFreq, maxFreq });
-      const midi = this.tracker.push(r ? freqToMidi(r.freq, this.prefs.a4) : null, now);
-      this.update(midi, now);
+      Object.assign(this.analyzer, { minFreq, maxFreq, a4: this.prefs.a4 });
+      this.update(this.analyzer.process(this.buf, this.analyser.context.sampleRate, now), now);
     }
     this.drawTrail();
   };
