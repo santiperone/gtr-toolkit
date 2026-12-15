@@ -31,4 +31,6 @@ document.addEventListener('visibilitychange', () => {
   if (current === 'tuner' && document.hidden) tuner.deactivate();
 });
 
-registerSW({ immediate: true });
+// A new version is fetched in the background and used on the next launch. Never reload a
+// running page: it would kill the tuner mid-note (and re-prompt for the mic on iOS).
+registerSW({ immediate: true, onNeedReload: () => {} });
