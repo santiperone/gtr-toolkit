@@ -39,6 +39,19 @@ export class MetronomeScheduler {
     this.beat = this.sub = 0;
   }
 
+  /**
+   * Make `click` the next step again (its time and position in the bar). Used to
+   * cancel clicks that were scheduled far ahead, e.g. while the screen was locked.
+   */
+  rewindTo(click: ScheduledClick) {
+    this.anchor = click.time;
+    this.stepsSinceAnchor = 0;
+    this.interval = this.stepInterval();
+    this.beat = click.beat;
+    this.sub = click.sub;
+    this.bar = click.bar;
+  }
+
   /** All steps with time < now + lookahead that haven't been returned yet. */
   advance(now: number, lookahead: number): ScheduledClick[] {
     const s = this.settings();

@@ -66,7 +66,31 @@ export function nutX(index: number, strings: number): number {
   return strings === 1 ? 200 : 200 - spread / 2 + (spread * index) / (strings - 1);
 }
 
-export function headstockSvg(strings: number): string {
+export interface StringPath {
+  index: number;
+  d: string;
+  width: number;
+}
+
+/** Geometry of each string from its peg post, over the nut, down the neck. */
+export function stringPaths(strings: number): StringPath[] {
+  const L = layoutHeadstock(strings);
+  return L.pegs.map(({ index, side, y }) => {
+    const px = side === 'left' ? POST_X : HS_WIDTH - POST_X;
+    const nx = nutX(index, strings);
+    return { index, d: `M${px} ${y} L${nx} ${L.nutY} L${nx} ${L.height}`, width: 2.6 - (1.5 * index) / Math.max(1, strings - 1) };
+  });
+}
+
+export interface HeadstockOptions {
+  /** Draw strings into the SVG (the web app styles them with CSS). */
+  strings?: boolean;
+  /** Procedural wood grain; needs feTurbulence, which react-native-svg lacks. */
+  grain?: boolean;
+}
+
+export function headstockSvg(strings: number, opts: HeadstockOptions = {}): string {
+  const { strings: withStrings = true, grain = true } = opts;
   const L = layoutHeadstock(strings);
   const lastY = Math.max(...L.pegs.map((p) => p.y));
   const body = bodyPath(lastY, L.nutY);
@@ -91,14 +115,11 @@ export function headstockSvg(strings: number): string {
     })
     .join('');
 
-  const stringsSvg = L.pegs
-    .map(({ index, side, y }) => {
-      const px = side === 'left' ? POST_X : HS_WIDTH - POST_X;
-      const nx = nutX(index, strings);
-      const w = (2.6 - (1.5 * index) / Math.max(1, strings - 1)).toFixed(2);
-      return `<path class="hs-string" data-string="${index}" d="M${px} ${y} L${nx} ${L.nutY} L${nx} ${H}" stroke-width="${w}"/>`;
-    })
-    .join('');
+  const stringsSvg = withStrings
+    ? stringPaths(strings)
+        .map((p) => `<path class="hs-string" data-string="${p.index}" d="${p.d}" stroke-width="${p.width.toFixed(2)}"/>`)
+        .join('')
+    : '';
 
   return `
 <svg viewBox="0 0 ${HS_WIDTH} ${H}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -145,14 +166,22 @@ export function headstockSvg(strings: number): string {
       <stop offset="0" stop-color="#2a1209"/>
       <stop offset="1" stop-color="#150905"/>
     </linearGradient>
-    <filter id="grain" x="0" y="0" width="100%" height="100%">
+    ${
+      grain
+        ? `<filter id="grain" x="0" y="0" width="100%" height="100%">
       <feTurbulence type="fractalNoise" baseFrequency="0.55 0.008" numOctaves="3" seed="11"/>
       <feColorMatrix type="matrix" values="0 0 0 0 0.16  0 0 0 0 0.05  0 0 0 0 0.02  0.9 0 0 0 -0.3"/>
-    </filter>
-    <filter id="glow" x="-50%" y="-10%" width="200%" height="120%">
+    </filter>`
+        : ''
+    }
+    ${
+      withStrings
+        ? `<filter id="glow" x="-50%" y="-10%" width="200%" height="120%">
       <feGaussianBlur stdDeviation="2.4" result="b"/>
       <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
+    </filter>`
+        : ''
+    }
     <clipPath id="bodyClip"><path d="${body}"/></clipPath>
   </defs>
 
@@ -164,7 +193,7 @@ export function headstockSvg(strings: number): string {
   <path d="${body}" fill="#000" opacity=".4" transform="translate(0 6)"/>
   <path d="${body}" fill="url(#wood)"/>
   <g clip-path="url(#bodyClip)">
-    <rect width="${HS_WIDTH}" height="${H}" filter="url(#grain)"/>
+    ${grain ? `<rect width="${HS_WIDTH}" height="${H}" filter="url(#grain)"/>` : ''}
     <rect width="${HS_WIDTH}" height="${H}" fill="url(#woodShade)"/>
     <path d="${body}" fill="none" stroke="#1d0c05" stroke-width="22" stroke-opacity=".9"/>
     <path d="${body}" fill="none" stroke="#efe3c6" stroke-width="15"/>

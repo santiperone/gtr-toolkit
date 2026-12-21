@@ -1,6 +1,15 @@
 # TuneKit
 
-An installable PWA with a tuner and a practice metronome. It works offline once installed.
+A tuner and a practice metronome, in two versions that share the same core code:
+
+| | Where | How to get it |
+|---|---|---|
+| **iPhone app** (React Native / Expo, native mic and audio) | `mobile/` | Install with SideStore: see [docs/SIDESTORE.md](docs/SIDESTORE.md) |
+| **Web app / PWA** | `src/` | <https://gtr-toolkit.vercel.app> |
+
+`shared/` holds the platform-free core both apps use: pitch detection, the reading and
+string-picking logic, instruments, metronome patterns, the drift-free scheduler, sound design
+and the headstock drawing. Its tests run against both apps' audio setups.
 
 ## Tuner
 - Guitar (6/7 string, 12 tunings), bass (4/5), ukulele, violin, viola, cello, mandolin, banjo, and **chromatic** mode.
@@ -21,12 +30,21 @@ An installable PWA with a tuner and a practice metronome. It works offline once 
 
 ```sh
 npm install
-npm run dev      # http://localhost:5173
-npm test
-npm run build    # outputs to dist/
+npm run dev      # web app at http://localhost:5173
+npm test         # shared core + web tests
+npm run build    # web build to dist/
+
+cd mobile
+npm install
+npx expo start   # app dev server
+npx tsc --noEmit && npx expo lint
 ```
 
-## Run it on your phone
+The iPhone app is built by `.github/workflows/ios.yml`: an unsigned IPA plus a SideStore source
+feed, published as a GitHub Release on every push to `main` that touches `mobile/` or `shared/`.
+Native settings live in `mobile/app.config.ts` (config plugins), because `mobile/ios` is generated.
+
+## Web app hosting
 
 Browsers only allow microphone access over **HTTPS**. The app is deployed on **Vercel**, which is connected to this repo:
 

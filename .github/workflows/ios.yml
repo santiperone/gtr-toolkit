@@ -1,0 +1,87 @@
+name: iOS app (SideStore)
+
+# Builds an unsigned IPA of the Expo app and publishes it as a GitHub Release,
+# together with a SideStore source feed. SideStore signs it on the phone with
+# your free Apple ID, so no paid developer account is needed.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/**'
+      - 'shared/**'
+      - 'scripts/sidestore-source.mjs'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      APP_VERSION: 1.0.${{ github.run_number }}
+      APP_BUILD: ${{ github.run_number }}
+      EXPO_NO_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+
+      - name: Test shared tuner/metronome core
+        run: npm ci && npm test
+
+      - name: Install, typecheck and lint the app
+        working-directory: mobile
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx expo lint
+
+      - name: Generate the native iOS project
+        working-directory: mobile
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Build (unsigned)
+        working-directory: mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -workspace TuneKit.xcworkspace \
+            -scheme TuneKit \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | xcbeautify
+
+      - name: Package IPA and SideStore source
+        run: |
+          mkdir -p out/Payload
+          cp -R mobile/ios/build/Build/Products/Release-iphoneos/TuneKit.app out/Payload/
+          (cd out && zip -qry TuneKit.ipa Payload)
+          TAG="v$APP_VERSION"
+          URL="https://github.com/${{ github.repository }}/releases/download/$TAG/TuneKit.ipa"
+          RELEASE_NOTES="$(git log -1 --pretty=%s)" node scripts/sidestore-source.mjs out/TuneKit.ipa "$APP_VERSION" "$URL" > out/tunekit-source.json
+          ls -la out
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$APP_VERSION" out/TuneKit.ipa out/tunekit-source.json \
+            --title "TuneKit $APP_VERSION" \
+            --notes "$(git log -1 --pretty=%B)" \
+            --latest

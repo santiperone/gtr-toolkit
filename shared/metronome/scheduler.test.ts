@@ -76,6 +76,19 @@ describe('MetronomeScheduler', () => {
     expect(sched.advance(0, 1.9).map((x) => x.level)).toEqual([null, 'normal', null, 'normal']);
   });
 
+  it('rewinds to a cancelled click and continues seamlessly', () => {
+    const s = settings({ beats: 3 });
+    const sched = new MetronomeScheduler(() => s);
+    sched.start(0, 0);
+    const far = sched.advance(0, 60); // scheduled a minute ahead (screen locked)
+    const keep = far.filter((c) => c.time < 10);
+    const firstCancelled = far.find((c) => c.time >= 10)!;
+    sched.rewindTo(firstCancelled);
+    const resumed = sched.advance(10, 0.15);
+    expect(resumed[0]).toEqual(firstCancelled);
+    expect(resumed[0].time - keep[keep.length - 1].time).toBeCloseTo(0.5, 9);
+  });
+
   it('resyncs instead of bursting after being suspended', () => {
     const sched = new MetronomeScheduler(() => settings());
     sched.start(0, 0);

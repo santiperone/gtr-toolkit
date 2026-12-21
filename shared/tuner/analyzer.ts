@@ -27,7 +27,8 @@ export class PitchAnalyzer {
   /** `buf` holds the most recent samples; returns the smoothed pitch as fractional MIDI or null. */
   process(buf: Float32Array, sampleRate: number, nowMs: number): number | null {
     const tauMax = Math.ceil(sampleRate / this.minFreq);
-    const len = Math.min(buf.length, tauMax + Math.max(tauMax, 1536));
+    // Window: at least two periods of the lowest note, and at least 32 ms.
+    const len = Math.min(buf.length, tauMax + Math.max(tauMax, Math.round(sampleRate * 0.032)));
     const following = this.current !== null;
     const r = this.detector.detect(buf.subarray(buf.length - len), sampleRate, {
       minFreq: this.minFreq,
