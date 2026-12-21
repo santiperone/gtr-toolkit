@@ -1,16 +1,17 @@
+import type { CreateOfflineContext, SynthBuffer, SynthContext, SynthNode } from '../audio-types';
 import type { ClickLevel } from './pattern';
 
 export interface SoundDef {
   id: string;
   name: string;
-  render: (ctx: BaseAudioContext, level: ClickLevel) => void;
+  render: (ctx: SynthContext, level: ClickLevel) => void;
 }
 
 const LEVEL_GAIN: Record<ClickLevel, number> = { accent: 1, normal: 0.8, sub: 0.45 };
 /** Every sound is scaled so its accent peaks here (~ -1 dBFS); the master limiter catches overlaps. */
 const TARGET_PEAK = 0.9;
 
-function env(ctx: BaseAudioContext, peak: number, attack: number, decay: number, t = 0): GainNode {
+function env(ctx: SynthContext, peak: number, attack: number, decay: number, t = 0) {
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(peak, t + attack);
@@ -18,14 +19,15 @@ function env(ctx: BaseAudioContext, peak: number, attack: number, decay: number,
   return g;
 }
 
-function noiseBuffer(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+function noiseBuffer(ctx: SynthContext, seconds: number): SynthBuffer {
   const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * seconds), ctx.sampleRate);
-  const data = buf.getChannelData(0);
+  const data = new Float32Array(buf.length);
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  buf.copyToChannel(data, 0);
   return buf;
 }
 
-function tone(ctx: BaseAudioContext, type: OscillatorType, freq: number, peak: number, decay: number, out: AudioNode, endFreq?: number) {
+function tone(ctx: SynthContext, type: 'sine' | 'triangle', freq: number, peak: number, decay: number, out: SynthNode, endFreq?: number) {
   const o = ctx.createOscillator();
   o.type = type;
   o.frequency.setValueAtTime(freq, 0);
@@ -36,7 +38,7 @@ function tone(ctx: BaseAudioContext, type: OscillatorType, freq: number, peak: n
   o.stop(decay + 0.05);
 }
 
-function noise(ctx: BaseAudioContext, filter: BiquadFilterType, freq: number, q: number, peak: number, decay: number, out: AudioNode) {
+function noise(ctx: SynthContext, filter: 'bandpass' | 'highpass', freq: number, q: number, peak: number, decay: number, out: SynthNode) {
   const src = ctx.createBufferSource();
   src.buffer = noiseBuffer(ctx, decay + 0.05);
   const f = ctx.createBiquadFilter();
@@ -49,7 +51,7 @@ function noise(ctx: BaseAudioContext, filter: BiquadFilterType, freq: number, q:
 }
 
 /** Gentle low-passed output so nothing is piercing. */
-function soften(ctx: BaseAudioContext, cutoff = 5000): AudioNode {
+function soften(ctx: SynthContext, cutoff = 5000): SynthNode {
   const lp = ctx.createBiquadFilter();
   lp.type = 'lowpass';
   lp.frequency.value = cutoff;
@@ -110,26 +112,30 @@ export const SOUNDS: SoundDef[] = [
   },
 ];
 
-function peakOf(buf: AudioBuffer): number {
+function peakOf(buf: SynthBuffer): number {
   let p = 0;
   for (const v of buf.getChannelData(0)) p = Math.max(p, Math.abs(v));
   return p;
 }
 
-export async function renderSounds(sampleRate: number): Promise<Map<string, Record<ClickLevel, AudioBuffer>>> {
+export type SoundBank<B extends SynthBuffer = SynthBuffer> = Map<string, Record<ClickLevel, B>>;
+
+/** Pre-renders every sound at every level; `createOffline` makes the platform's OfflineAudioContext. */
+export async function renderSounds<B extends SynthBuffer>(sampleRate: number, createOffline: CreateOfflineContext): Promise<SoundBank<B>> {
   const levels: ClickLevel[] = ['accent', 'normal', 'sub'];
-  const out = new Map<string, Record<ClickLevel, AudioBuffer>>();
+  const out: SoundBank<B> = new Map();
   for (const s of SOUNDS) {
-    const rec = {} as Record<ClickLevel, AudioBuffer>;
+    const rec = {} as Record<ClickLevel, B>;
     for (const level of levels) {
-      const off = new OfflineAudioContext(1, Math.ceil(sampleRate * 0.4), sampleRate);
+      const off = createOffline(1, Math.ceil(sampleRate * 0.4), sampleRate);
       s.render(off, level);
-      rec[level] = await off.startRendering();
+      rec[level] = (await off.startRendering()) as B;
     }
     const scale = TARGET_PEAK / Math.max(peakOf(rec.accent), peakOf(rec.normal), 1e-6);
     for (const level of levels) {
-      const d = rec[level].getChannelData(0);
+      const d = Float32Array.from(rec[level].getChannelData(0));
       for (let i = 0; i < d.length; i++) d[i] *= scale;
+      rec[level].copyToChannel(d, 0);
     }
     out.set(s.id, rec);
   }

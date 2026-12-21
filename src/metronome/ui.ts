@@ -18,8 +18,8 @@ import {
   type MetronomeSettings,
   type PracticePreset,
   type Subdivision,
-} from './pattern';
-import { SOUNDS } from './sounds';
+} from '../../shared/metronome/pattern';
+import { SOUNDS } from '../../shared/metronome/sounds';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 

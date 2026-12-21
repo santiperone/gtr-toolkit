@@ -1,12 +1,12 @@
 import { setAudioSession, unlockAudio } from '../audio';
 import { load, save } from '../storage';
 import { holdWakeLock } from '../wakelock';
-import { BUTTON_X, headstockSvg, HS_WIDTH, layoutHeadstock } from './headstock';
-import { findInstrument, findTuning, INSTRUMENTS, isChromatic, tuningMidi, type Instrument, type Tuning } from './instruments';
-import { midiToFreq, noteName, noteOctave, prettyLabel } from './notes';
-import { PitchAnalyzer } from './analyzer';
+import { BUTTON_X, headstockSvg, HS_WIDTH, layoutHeadstock } from '../../shared/tuner/headstock';
+import { findInstrument, findTuning, INSTRUMENTS, isChromatic, tuningMidi, type Instrument, type Tuning } from '../../shared/tuner/instruments';
+import { midiToFreq, noteName, noteOctave, prettyLabel } from '../../shared/tuner/notes';
+import { PitchAnalyzer } from '../../shared/tuner/analyzer';
 import { playReference, stopReference } from './reference';
-import { pickString } from './tracker';
+import { pickString } from '../../shared/tuner/tracker';
 
 interface TunerPrefs {
   instrument: string;

@@ -1,36 +1,28 @@
+import type { MetronomeSettings } from '../../shared/metronome/pattern';
+import { MetronomeScheduler, type ScheduledClick } from '../../shared/metronome/scheduler';
+import { renderSounds, type SoundBank } from '../../shared/metronome/sounds';
 import { getAudioContext } from '../audio';
-import { clickFor, type ClickLevel, type MetronomeSettings } from './pattern';
-import { renderSounds } from './sounds';
 
-export interface BeatEvent {
-  time: number;
-  beat: number;
-  sub: number;
-  bar: number;
-  level: ClickLevel | null;
-}
+export type BeatEvent = ScheduledClick;
 
 const LOOKAHEAD = 0.15;
 
-/** Lookahead scheduler: a worker timer queues clicks slightly ahead on the audio clock. */
+/** Browser driver for the shared scheduler: a worker timer feeds the audio clock. */
 export class MetronomeEngine {
   running = false;
   onBeat?: (e: BeatEvent) => void;
 
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  private buffers: Awaited<ReturnType<typeof renderSounds>> | null = null;
+  private buffers: SoundBank<AudioBuffer> | null = null;
   private loading: Promise<void> | null = null;
   private worker = new Worker(new URL('./ticker.worker.ts', import.meta.url), { type: 'module' });
+  private scheduler: MetronomeScheduler;
   private queue: BeatEvent[] = [];
   private raf = 0;
 
-  private nextTime = 0;
-  private beat = 0;
-  private sub = 0;
-  private bar = 0;
-
   constructor(private settings: () => MetronomeSettings) {
+    this.scheduler = new MetronomeScheduler(settings);
     this.worker.onmessage = () => this.schedule();
   }
 
@@ -50,12 +42,13 @@ export class MetronomeEngine {
       this.master.connect(limiter).connect(this.ctx.destination);
     }
     this.running = true;
-    this.loading ??= renderSounds(this.ctx.sampleRate).then((b) => void (this.buffers = b));
+    this.loading ??= renderSounds<AudioBuffer>(this.ctx.sampleRate, (ch, len, sr) => new OfflineAudioContext(ch, len, sr)).then(
+      (b) => void (this.buffers = b),
+    );
     await this.loading;
     if (!this.running) return;
-    this.beat = this.sub = this.bar = 0;
     this.queue = [];
-    this.nextTime = this.ctx.currentTime + 0.06;
+    this.scheduler.start(this.ctx.currentTime);
     this.schedule();
     this.worker.postMessage('start');
     this.raf = requestAnimationFrame(this.drawLoop);
@@ -70,43 +63,22 @@ export class MetronomeEngine {
 
   /** Restart the bar from beat 1 (e.g. after changing the meter). */
   restartBar() {
-    if (!this.running || !this.ctx) return;
-    this.beat = this.sub = 0;
+    if (this.running) this.scheduler.restartBar();
   }
 
   private schedule = () => {
     if (!this.running || !this.ctx || !this.buffers || !this.master) return;
     const s = this.settings();
     this.master.gain.setTargetAtTime(s.volume, this.ctx.currentTime, 0.02);
-
-    // If we fell far behind (tab suspended), resync instead of machine-gunning clicks.
-    if (this.nextTime < this.ctx.currentTime - 0.2) this.nextTime = this.ctx.currentTime + 0.05;
-
-    while (this.nextTime < this.ctx.currentTime + LOOKAHEAD) {
-      if (this.beat >= s.beats) {
-        this.beat = 0;
-        this.sub = 0;
-      }
-      const level = clickFor(s, this.beat, this.sub, this.bar);
-      if (level) {
+    for (const click of this.scheduler.advance(this.ctx.currentTime, LOOKAHEAD)) {
+      if (click.level) {
         const set = this.buffers.get(s.sound) ?? this.buffers.values().next().value!;
         const src = this.ctx.createBufferSource();
-        src.buffer = set[level];
+        src.buffer = set[click.level];
         src.connect(this.master);
-        src.start(this.nextTime);
+        src.start(click.time);
       }
-      this.queue.push({ time: this.nextTime, beat: this.beat, sub: this.sub, bar: this.bar, level });
-
-      this.nextTime += 60 / s.bpm / s.subdivision;
-      this.sub++;
-      if (this.sub >= s.subdivision) {
-        this.sub = 0;
-        this.beat++;
-        if (this.beat >= s.beats) {
-          this.beat = 0;
-          this.bar++;
-        }
-      }
+      this.queue.push(click);
     }
   };
 
